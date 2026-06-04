@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300">
+  <rect x="50" y="50" width="200" height="200" rx="50" fill="#7367F0"/>
+  <path d="M125 100v100l80-50z" fill="#FFFFFF"/>
+  <text x="300" y="210" font-family="Arial, sans-serif" font-size="160" font-weight="bold" fill="#FFFFFF">Livepush</text>
+</svg>
