@@ -417,3 +417,35 @@ function checkAudioCodecCompatibility() {
     hideAudioCodecWarning();
   }
 }
+
+function setYtVideoOrientation(orientation) {
+  const hiddenInput = document.getElementById('ytOrientation');
+  if (hiddenInput) hiddenInput.value = orientation;
+  
+  const buttons = document.querySelectorAll('[onclick^="setYtVideoOrientation"]');
+  buttons.forEach(button => {
+    if (button.getAttribute('onclick').includes(orientation)) {
+      button.classList.add('bg-primary', 'border-primary', 'text-white');
+      button.classList.remove('bg-dark-700', 'border-gray-600');
+    } else {
+      button.classList.remove('bg-primary', 'border-primary', 'text-white');
+      button.classList.add('bg-dark-700', 'border-gray-600');
+    }
+  });
+}
+
+function setEditYtVideoOrientation(orientation) {
+  const hiddenInput = document.getElementById('editYtOrientation');
+  if (hiddenInput) hiddenInput.value = orientation;
+  
+  const buttons = document.querySelectorAll('[onclick^="setEditYtVideoOrientation"]');
+  buttons.forEach(button => {
+    if (button.getAttribute('onclick').includes(orientation)) {
+      button.classList.add('bg-primary', 'border-primary', 'text-white');
+      button.classList.remove('bg-dark-700', 'border-gray-600');
+    } else {
+      button.classList.remove('bg-primary', 'border-primary', 'text-white');
+      button.classList.add('bg-dark-700', 'border-gray-600');
+    }
+  });
+}

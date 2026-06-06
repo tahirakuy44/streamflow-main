@@ -32,6 +32,20 @@ function shuffleArray(array) {
   return shuffled;
 }
 
+function parseResolution(resStr, orientation = 'horizontal') {
+  if (!resStr) return orientation === 'vertical' ? '720x1280' : '1280x720';
+  if (resStr.includes('x')) return resStr;
+  
+  const isVertical = orientation === 'vertical';
+  switch (resStr) {
+    case '720': return isVertical ? '720x1280' : '1280x720';
+    case '1080': return isVertical ? '1080x1920' : '1920x1080';
+    case '1440': return isVertical ? '1440x2560' : '2560x1440';
+    case '2160': return isVertical ? '2160x3840' : '3840x2160';
+    default: return isVertical ? '720x1280' : '1280x720';
+  }
+}
+
 const activeStreams = new Map();
 const streamLogs = new Map();
 const streamRetryCount = new Map();
@@ -456,7 +470,7 @@ async function buildFFmpegArgsForPlaylist(stream, playlist) {
       ];
     }
 
-    const resolution = stream.resolution || '1280x720';
+    const resolution = parseResolution(stream.resolution, stream.orientation);
     const bitrate = stream.bitrate || 2500;
     const fps = stream.fps || 30;
 
@@ -540,7 +554,7 @@ async function buildFFmpegArgsForPlaylist(stream, playlist) {
     ];
   }
 
-  const resolution = stream.resolution || '1280x720';
+  const resolution = parseResolution(stream.resolution, stream.orientation);
   const bitrate = stream.bitrate || 2500;
   const fps = stream.fps || 30;
 
@@ -627,7 +641,7 @@ async function buildFFmpegArgs(stream) {
     ];
   }
 
-  const resolution = stream.resolution || '1280x720';
+  const resolution = parseResolution(stream.resolution, stream.orientation);
   const bitrate = stream.bitrate || 2500;
   const fps = stream.fps || 30;
 

@@ -2064,11 +2064,13 @@ app.post('/api/videos/chunk/complete', isAuthenticated, async (req, res) => {
           console.error('Error extracting metadata:', err);
           return reject(err);
         }
-        const videoStream = metadata.streams.find(stream => stream.codec_type === 'video');
-        const duration = metadata.format.duration || 0;
-        const format = metadata.format.format_name || '';
+        
+        const streams = metadata.streams || [];
+        const videoStream = streams.find(stream => stream.codec_type === 'video');
+        const duration = (metadata.format && metadata.format.duration) ? metadata.format.duration : 0;
+        const format = (metadata.format && metadata.format.format_name) ? metadata.format.format_name : '';
         const resolution = videoStream ? `${videoStream.width}x${videoStream.height}` : '';
-        const bitrate = metadata.format.bit_rate ? Math.round(parseInt(metadata.format.bit_rate) / 1000) : null;
+        const bitrate = (metadata.format && metadata.format.bit_rate) ? Math.round(parseInt(metadata.format.bit_rate) / 1000) : null;
         let fps = null;
         if (videoStream && videoStream.avg_frame_rate) {
           const fpsRatio = videoStream.avg_frame_rate.split('/');
@@ -2078,6 +2080,22 @@ app.post('/api/videos/chunk/complete', isAuthenticated, async (req, res) => {
             fps = parseInt(fpsRatio[0]) || null;
           }
         }
+        if (!videoStream) {
+          return resolve({
+            title,
+            filepath: result.filepath,
+            thumbnail_path: null,
+            file_size: result.fileSize,
+            duration,
+            format,
+            resolution,
+            bitrate,
+            fps,
+            user_id: req.session.userId,
+            folder_id: info.folderId || null
+          });
+        }
+
         const thumbnailFilename = `thumb-${path.parse(result.filename).name}.jpg`;
         const thumbnailPath = `/uploads/thumbnails/${thumbnailFilename}`;
         ffmpeg(fullFilePath)
@@ -2104,7 +2122,20 @@ app.post('/api/videos/chunk/complete', isAuthenticated, async (req, res) => {
           })
           .on('error', (err) => {
             console.error('Error creating thumbnail:', err);
-            reject(err);
+            // Even if thumbnail fails, still save the file
+            resolve({
+              title,
+              filepath: result.filepath,
+              thumbnail_path: null,
+              file_size: result.fileSize,
+              duration,
+              format,
+              resolution,
+              bitrate,
+              fps,
+              user_id: req.session.userId,
+              folder_id: info.folderId || null
+            });
           });
       });
     });
@@ -2175,6 +2206,76 @@ app.delete('/api/videos/:id', isAuthenticated, async (req, res) => {
   } catch (error) {
     console.error('Error deleting video:', error);
     res.status(500).json({ success: false, error: 'Failed to delete video' });
+  }
+});
+
+app.post('/api/gallery/bulk-delete', isAuthenticated, async (req, res) => {
+  try {
+    const { videoIds = [], folderIds = [] } = req.body;
+    
+    if (!Array.isArray(videoIds) || !Array.isArray(folderIds)) {
+      return res.status(400).json({ success: false, error: 'Invalid payload' });
+    }
+
+    if (videoIds.length === 0 && folderIds.length === 0) {
+      return res.status(400).json({ success: false, error: 'No items selected' });
+    }
+
+    const allVideoIdsToDelete = [...videoIds];
+    const videoMap = new Map();
+    
+    for (const vid of videoIds) {
+      const video = await Video.findById(vid);
+      if (video && video.user_id === req.session.userId) {
+        videoMap.set(vid, video);
+      }
+    }
+
+    for (const folderId of folderIds) {
+      const folder = await MediaFolder.findById(folderId, req.session.userId);
+      if (folder) {
+        const videosInFolder = await Video.findByUserAndFolder(req.session.userId, folder.id);
+        for (const video of videosInFolder) {
+          allVideoIdsToDelete.push(video.id);
+          videoMap.set(video.id, video);
+        }
+      }
+    }
+    
+    if (allVideoIdsToDelete.length > 0) {
+      const uniqueVideoIds = Array.from(new Set(allVideoIdsToDelete));
+      const conflicts = await findLiveStreamConflictsForVideos(req.session.userId, uniqueVideoIds);
+      if (conflicts.length > 0) {
+        return res.status(409).json({
+          success: false,
+          error: buildDeleteBlockedMessage(conflicts, videoMap, 'bulk')
+        });
+      }
+      
+      for (const vid of uniqueVideoIds) {
+        try {
+          await Video.delete(vid);
+        } catch (err) {
+          console.warn(`Failed to delete video ${vid}:`, err.message);
+        }
+      }
+    }
+    
+    for (const folderId of folderIds) {
+      try {
+        const folder = await MediaFolder.findById(folderId, req.session.userId);
+        if (folder) {
+          await MediaFolder.delete(folder.id, req.session.userId);
+        }
+      } catch (err) {
+        console.warn(`Failed to process folder ${folderId}:`, err.message);
+      }
+    }
+
+    res.json({ success: true, message: 'Items deleted successfully' });
+  } catch (error) {
+    console.error('Error in bulk delete:', error);
+    res.status(500).json({ success: false, error: 'Failed to delete selected items' });
   }
 });
 app.post('/api/videos/:id/rename', isAuthenticated, [
@@ -3492,12 +3593,12 @@ app.post('/api/streams/youtube', isAuthenticated, uploadThumbnail.single('thumbn
       stream_key: '',
       platform: 'YouTube',
       platform_icon: 'ti-brand-youtube',
-      bitrate: 4000,
-      resolution: '1920x1080',
-      fps: 30,
-      orientation: 'horizontal',
+      bitrate: req.body.bitrate ? parseInt(req.body.bitrate) : 2500,
+      resolution: req.body.resolution || '1280x720',
+      fps: req.body.fps ? parseInt(req.body.fps) : 30,
+      orientation: req.body.orientation || 'horizontal',
       loop_video: loopVideo === 'true' || loopVideo === true,
-      use_advanced_settings: false,
+      use_advanced_settings: req.body.useAdvancedSettings === 'true' || req.body.useAdvancedSettings === true,
       user_id: req.session.userId,
       youtube_broadcast_id: null,
       youtube_stream_id: null,
